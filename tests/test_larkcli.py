@@ -58,6 +58,25 @@ class TestLarkCli(unittest.TestCase):
         result = larkcli.main(["config", "validate"])
         self.assertEqual(result, 1)
 
+    def test_export_import_clear_config(self):
+        larkcli.set_config_value("app_id", "abc123")
+        larkcli.set_config_value("app_secret", "secret-value")
+
+        export_path = Path(self.tempdir.name) / "backup.json"
+        larkcli.export_config(export_path)
+        self.assertTrue(export_path.exists())
+
+        larkcli.clear_config()
+        self.assertEqual(larkcli.list_config_values(), {})
+
+        larkcli.import_config(export_path)
+        self.assertEqual(larkcli.get_config_value("app_id"), "abc123")
+        self.assertEqual(larkcli.get_config_value("app_secret"), "secret-value")
+
+    def test_show_config_path(self):
+        output = self._capture_stdout(["config", "show"])
+        self.assertIn("Config file:", output)
+
     def _capture_stdout(self, argv):
         from io import StringIO
 
