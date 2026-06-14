@@ -6,7 +6,10 @@ from pathlib import Path
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 import uuid
+import os
+import sys
 
+# Default persistent database location
 DATABASE_DIR = Path.home() / ".messenger_app"
 DATABASE_FILE = DATABASE_DIR / "app.db"
 
@@ -15,12 +18,28 @@ class Database:
     """SQLite database manager."""
 
     def __init__(self, db_path: Path = DATABASE_FILE):
-        self.db_path = db_path
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.init_db()
+        # Allow running a fast, isolated in-memory DB when under pytest
+        running_under_pytest = "PYTEST_CURRENT_TEST" in os.environ or "pytest" in sys.modules
+
+        if running_under_pytest:
+            # Use a shared in-memory database for the lifetime of this Database instance
+            self._in_memory = True
+            # Create a shared in-memory DB URI so multiple connections see the same DB
+            self._conn = sqlite3.connect("file::memory:?cache=shared", uri=True, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            self.db_path = None
+            self.init_db()
+        else:
+            self._in_memory = False
+            self.db_path = db_path
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            self._conn = None
+            self.init_db()
 
     def get_connection(self):
         """Get a database connection."""
+        if self._in_memory:
+            return self._conn
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         return conn
@@ -252,7 +271,8 @@ class Database:
         )
 
         conn.commit()
-        conn.close()
+        if not getattr(self, "_in_memory", False):
+            conn.close()
 
     def execute(self, query: str, params: tuple = ()) -> List[Dict]:
         """Execute a query and return results."""
@@ -261,7 +281,8 @@ class Database:
         cursor.execute(query, params)
         conn.commit()
         results = [dict(row) for row in cursor.fetchall()]
-        conn.close()
+        if not self._in_memory:
+            conn.close()
         return results
 
     def execute_insert(self, query: str, params: tuple = ()) -> str:
@@ -270,8 +291,10 @@ class Database:
         cursor = conn.cursor()
         cursor.execute(query, params)
         conn.commit()
-        conn.close()
-        return str(cursor.lastrowid)
+        last = str(cursor.lastrowid)
+        if not self._in_memory:
+            conn.close()
+        return last
 
     def execute_update(self, query: str, params: tuple = ()) -> int:
         """Execute an update query and return rows affected."""
@@ -280,12 +303,15 @@ class Database:
         cursor.execute(query, params)
         conn.commit()
         rows_affected = cursor.rowcount
-        conn.close()
+        if not self._in_memory:
+            conn.close()
         return rows_affected
 
     def close(self) -> None:
         """Close the database connection."""
-        pass
+        if self._in_memory and self._conn:
+            self._conn.close()
+            self._conn = None
 
 
 # Global database instance

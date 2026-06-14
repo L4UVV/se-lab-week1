@@ -202,8 +202,8 @@ class APIHandler:
             if not all([title, owner_id, start_time_str, end_time_str]):
                 return {"error": "Required fields missing"}, 400
 
-            start_time = datetime.fromisoformat(start_time_str)
-            end_time = datetime.fromisoformat(end_time_str)
+            start_time = datetime.fromisoformat(str(start_time_str))
+            end_time = datetime.fromisoformat(str(end_time_str))
 
             event = CalendarService.create_event(
                 title, owner_id, start_time, end_time, event_type, location
@@ -325,8 +325,8 @@ class APIHandler:
             if not all([title, owner_id, start_time_str, end_time_str]):
                 return {"error": "Required fields missing"}, 400
 
-            start_time = datetime.fromisoformat(start_time_str)
-            end_time = datetime.fromisoformat(end_time_str)
+            start_time = datetime.fromisoformat(str(start_time_str))
+            end_time = datetime.fromisoformat(str(end_time_str))
 
             meeting = MeetingService.create_meeting(
                 title, owner_id, start_time, end_time, participants, description
